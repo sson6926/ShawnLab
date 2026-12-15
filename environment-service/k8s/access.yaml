@@ -1,0 +1,151 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shawnlab-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: environment-service
+  namespace: shawnlab-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: terminal-gateway
+  namespace: shawnlab-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: shawnlab-lab-terminal
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["get", "create"]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: shawnlab-environment-scope
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "DELETE"]
+        resources: ["namespaces"]
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods", "resourcequotas"]
+      - apiGroups: ["networking.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["networkpolicies"]
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["rolebindings"]
+  matchConditions:
+    - name: environment-service
+      expression: "request.userInfo.username == 'system:serviceaccount:shawnlab-system:environment-service'"
+  variables:
+    - name: labNamespace
+      expression: >-
+        request.resource.resource == 'namespaces'
+          ? (request.operation == 'DELETE' ? oldObject : object)
+          : namespaceObject
+  validations:
+    - expression: >-
+        variables.labNamespace != null &&
+        variables.labNamespace.metadata.name.matches('^shawnlab-[0-9a-f]{24}-g[1-9][0-9]*$') &&
+        has(variables.labNamespace.metadata.labels) &&
+        'shawnlab.io/managed' in variables.labNamespace.metadata.labels &&
+        variables.labNamespace.metadata.labels['shawnlab.io/managed'] == 'true' &&
+        'pod-security.kubernetes.io/enforce' in variables.labNamespace.metadata.labels &&
+        variables.labNamespace.metadata.labels['pod-security.kubernetes.io/enforce'] == 'restricted'
+      message: "Environment Service can only modify managed ShawnLab namespaces."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: shawnlab-environment-scope
+spec:
+  policyName: shawnlab-environment-scope
+  validationActions: ["Deny"]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: shawnlab-terminal-binding
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["rolebindings"]
+  matchConditions:
+    - name: environment-service
+      expression: "request.userInfo.username == 'system:serviceaccount:shawnlab-system:environment-service'"
+  validations:
+    - expression: >-
+        object.metadata.name == 'terminal-gateway' &&
+        object.roleRef.apiGroup == 'rbac.authorization.k8s.io' &&
+        object.roleRef.kind == 'ClusterRole' &&
+        object.roleRef.name == 'shawnlab-lab-terminal' &&
+        has(object.subjects) &&
+        size(object.subjects) == 1 &&
+        object.subjects[0].kind == 'ServiceAccount' &&
+        object.subjects[0].name == 'terminal-gateway' &&
+        object.subjects[0].namespace == 'shawnlab-system'
+      message: "Environment Service can only bind the lab terminal role to Terminal Gateway."
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: shawnlab-terminal-binding
+spec:
+  policyName: shawnlab-terminal-binding
+  validationActions: ["Deny"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: shawnlab-environment-service
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods", "resourcequotas"]
+    verbs: ["get", "create"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "create"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["rolebindings"]
+    verbs: ["get", "create"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    resourceNames: ["shawnlab-lab-terminal"]
+    verbs: ["bind"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: shawnlab-environment-service
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: shawnlab-environment-service
+subjects:
+  - kind: ServiceAccount
+    name: environment-service
+    namespace: shawnlab-system
