@@ -1,0 +1,26 @@
+spring:
+  application:
+    name: business-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/shawnlab}
+    username: ${DB_USER:shawnlab}
+    password: ${DB_PASSWORD}
+  mvc:
+    problemdetails:
+      enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate.default_batch_fetch_size: 32
+
+server:
+  servlet:
+    session:
+      timeout: 30m
+      tracking-modes: cookie
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
