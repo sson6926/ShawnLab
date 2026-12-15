@@ -54,3 +54,11 @@ ON CONFLICT (user_id, role_id) DO NOTHING;
 ```
 
 Các tài khoản mới có role `USER`. Phiên hiện tại đọc trạng thái và quyền từ database trên mỗi request.
+
+## Tạo bài lab
+
+Admin gọi `POST /api/v1/admin/labs` với `title`, `slug` và `difficulty`. Hai trường `description` và `thumbnailUrl` là tùy chọn. Slug dùng chữ thường ASCII và chữ số, các nhóm có thể cách nhau bằng dấu gạch ngang. Độ khó nhận `BEGINNER`, `INTERMEDIATE` hoặc `ADVANCED`.
+
+API trả `201 Created` với `labId` và `versionId` của bản nháp số 1. Slug trùng trả `409` với mã `LAB_SLUG_EXISTS`.
+
+Chạy kiểm thử tích hợp PostgreSQL bằng `mvn -f backend/pom.xml verify` khi Docker đang chạy.

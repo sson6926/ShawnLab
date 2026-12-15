@@ -16,7 +16,8 @@ public enum ErrorCode {
     EMAIL_ALREADY_IN_USE(HttpStatus.CONFLICT, "Email is already in use."),
     INCORRECT_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "Current password is incorrect."),
     UNKNOWN_ROLE(HttpStatus.BAD_REQUEST, "One or more role names are unknown."),
-    DEFAULT_ROLE_UNAVAILABLE(HttpStatus.INTERNAL_SERVER_ERROR, "Account registration is unavailable.");
+    DEFAULT_ROLE_UNAVAILABLE(HttpStatus.INTERNAL_SERVER_ERROR, "Account registration is unavailable."),
+    LAB_SLUG_EXISTS(HttpStatus.CONFLICT, "Lab slug is already in use.");
 
     private final HttpStatus status;
     private final String message;

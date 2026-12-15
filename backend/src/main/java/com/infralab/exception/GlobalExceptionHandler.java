@@ -15,14 +15,20 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ProblemDetail duplicateAccount(DataIntegrityViolationException exception) {
+    public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException exception) {
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof ConstraintViolationException violation) {
-                if ("uq_users_username".equals(violation.getConstraintName())) {
-                    return problem(ErrorCode.USERNAME_ALREADY_IN_USE);
-                }
-                if ("uq_users_email".equals(violation.getConstraintName())) {
-                    return problem(ErrorCode.EMAIL_ALREADY_IN_USE);
+                String constraint = violation.getConstraintName();
+                if (constraint != null) {
+                    var errorCode = switch (constraint) {
+                        case "uq_users_username" -> ErrorCode.USERNAME_ALREADY_IN_USE;
+                        case "uq_users_email" -> ErrorCode.EMAIL_ALREADY_IN_USE;
+                        case "uq_labs_slug" -> ErrorCode.LAB_SLUG_EXISTS;
+                        default -> null;
+                    };
+                    if (errorCode != null) {
+                        return problem(errorCode);
+                    }
                 }
             }
         }
