@@ -2,7 +2,7 @@ package com.infralab.service;
 
 import com.infralab.entity.Role;
 import com.infralab.enums.ErrorCode;
-import com.infralab.exception.AppException;
+import com.infralab.exception.BusinessException;
 import com.infralab.repository.RoleRepository;
 import java.util.List;
 import java.util.Set;
@@ -17,7 +17,7 @@ public class RoleService {
     public List<Role> defaultRoles() {
         var defaults = roles.findAllByNameIn(Set.of("USER"));
         if (defaults.isEmpty()) {
-            throw new AppException(ErrorCode.DEFAULT_ROLE_UNAVAILABLE);
+            throw new BusinessException(ErrorCode.DEFAULT_ROLE_UNAVAILABLE);
         }
         return defaults;
     }
@@ -25,7 +25,7 @@ public class RoleService {
     public List<Role> resolve(Set<String> names) {
         var resolved = roles.findAllByNameIn(names);
         if (resolved.size() != names.size()) {
-            throw new AppException(ErrorCode.UNKNOWN_ROLE);
+            throw new BusinessException(ErrorCode.UNKNOWN_ROLE);
         }
         return resolved;
     }

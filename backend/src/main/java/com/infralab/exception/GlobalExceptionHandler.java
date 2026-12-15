@@ -8,9 +8,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice
-public class ApiExceptionHandler {
-    @ExceptionHandler(AppException.class)
-    public ProblemDetail appException(AppException exception) {
+public class GlobalExceptionHandler {
+    @ExceptionHandler(BusinessException.class)
+    public ProblemDetail businessException(BusinessException exception) {
         return problem(exception.getErrorCode());
     }
 

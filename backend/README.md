@@ -15,6 +15,8 @@ mvn -f backend/pom.xml spring-boot:run
 
 API mặc định lắng nghe ở cổng 8080. Với HTTPS, đặt `SESSION_COOKIE_SECURE=true`.
 
+Swagger UI tại `/swagger-ui.html` và OpenAPI JSON tại `/v3/api-docs`. Đặt `OPENAPI_ENABLED=false` để tắt cả hai.
+
 ## Phiên đăng nhập
 
 Frontend gọi các API từ cùng origin, có thể dùng reverse proxy hoặc proxy của dev server cho `/api`. Giữ cookie phiên qua các request. Gọi `GET /api/v1/auth/csrf` và dùng cặp `headerName`, `token` nhận được cho các request `POST`, `PATCH` và `PUT`. Lấy token mới sau khi đăng nhập, đăng xuất hoặc đổi mật khẩu. Sau khi đổi mật khẩu, đăng nhập lại để tiếp tục. Phiên lưu trong bộ nhớ của tiến trình backend và hết hạn sau 30 phút không hoạt động.

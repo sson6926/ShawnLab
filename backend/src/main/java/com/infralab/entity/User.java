@@ -6,14 +6,12 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -23,10 +21,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "users")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class User {
-    @Id
-    private UUID id;
-
+public class User extends BaseEntity {
     @Column(nullable = false, length = 50)
     private String username;
 
@@ -51,25 +46,16 @@ public class User {
 
     private Instant lastLoginAt;
 
-    @Column(nullable = false, updatable = false)
-    private Instant createdAt;
-
-    @Column(nullable = false)
-    private Instant updatedAt;
-
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     @Getter(AccessLevel.NONE)
     private Set<UserRole> roleAssignments = new HashSet<>();
 
-    public User(String username, String email, String passwordHash, String displayName, Instant now) {
-        this.id = UUID.randomUUID();
+    public User(String username, String email, String passwordHash, String displayName) {
         this.username = username;
         this.email = email;
         this.passwordHash = passwordHash;
         this.displayName = displayName;
         this.status = UserStatus.ACTIVE;
-        this.createdAt = now;
-        this.updatedAt = now;
     }
 
     public void updateProfile(String displayName, boolean replaceAvatar, String avatarUrl, Instant now) {
@@ -79,24 +65,19 @@ public class User {
         if (replaceAvatar) {
             this.avatarUrl = avatarUrl;
         }
-        this.updatedAt = now;
+        markUpdated(now);
     }
 
-    public void changePassword(String passwordHash, Instant now) {
+    public void changePassword(String passwordHash) {
         this.passwordHash = passwordHash;
-        this.updatedAt = now;
     }
 
     public void recordLogin(Instant now) {
         this.lastLoginAt = now;
-        this.updatedAt = now;
     }
 
-    public void changeStatus(UserStatus status, Instant now) {
-        if (this.status != status) {
-            this.status = status;
-            this.updatedAt = now;
-        }
+    public void changeStatus(UserStatus status) {
+        this.status = status;
     }
 
     public void replaceRoles(Collection<Role> roles, Instant now) {
@@ -108,7 +89,8 @@ public class User {
         var added = roles.stream().filter(role -> !existingIds.contains(role.getId())).toList();
         added.forEach(role -> roleAssignments.add(new UserRole(this, role, now)));
         if (removed || !added.isEmpty()) {
-            this.updatedAt = now;
+            // A change to the inverse collection alone may only write to user_roles.
+            markUpdated(now);
         }
     }
 

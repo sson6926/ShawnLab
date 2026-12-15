@@ -1,7 +1,7 @@
 package com.infralab.config;
 
 import com.infralab.enums.ErrorCode;
-import com.infralab.exception.AppException;
+import com.infralab.exception.BusinessException;
 import com.infralab.security.SessionAuthenticationFilter;
 import com.infralab.service.AuthService;
 import jakarta.servlet.DispatcherType;
@@ -63,14 +63,16 @@ public class SecurityConfig {
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint((request, response, exception) ->
                                 errors.resolveException(request, response, null,
-                                        new AppException(ErrorCode.AUTHENTICATION_REQUIRED)))
+                                        new BusinessException(ErrorCode.AUTHENTICATION_REQUIRED)))
                         .accessDeniedHandler((request, response, exception) -> {
                             var code = exception instanceof CsrfException
                                     ? ErrorCode.INVALID_CSRF_TOKEN : ErrorCode.ACCESS_DENIED;
-                            errors.resolveException(request, response, null, new AppException(code));
+                            errors.resolveException(request, response, null, new BusinessException(code));
                         }))
                 .authorizeHttpRequests(routes -> routes
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
+                                "/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

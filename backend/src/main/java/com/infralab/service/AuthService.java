@@ -5,7 +5,7 @@ import com.infralab.dto.UserResponse;
 import com.infralab.entity.User;
 import com.infralab.enums.ErrorCode;
 import com.infralab.enums.UserStatus;
-import com.infralab.exception.AppException;
+import com.infralab.exception.BusinessException;
 import com.infralab.mapper.UserMapper;
 import com.infralab.repository.UserRepository;
 import com.infralab.security.SessionPrincipal;
@@ -37,7 +37,7 @@ public class AuthService {
     public UserResponse register(AuthRequests.Register request) {
         var now = Instant.now();
         var user = new User(request.username(), request.email(), passwords.encode(request.password()),
-                request.displayName(), now);
+                request.displayName());
         user.replaceRoles(roles.defaultRoles(), now);
         entityManager.persist(user);
         return UserMapper.toResponse(user);
@@ -58,6 +58,7 @@ public class AuthService {
             throw invalidCredentials();
         }
         user.recordLogin(Instant.now());
+        users.flush();
         return new LoginResult(SessionPrincipal.from(user), UserMapper.toResponse(user));
     }
 
@@ -68,8 +69,8 @@ public class AuthService {
                 .map(User::getRoleNames);
     }
 
-    private static AppException invalidCredentials() {
-        return new AppException(ErrorCode.INVALID_CREDENTIALS);
+    private static BusinessException invalidCredentials() {
+        return new BusinessException(ErrorCode.INVALID_CREDENTIALS);
     }
 
     public record LoginResult(SessionPrincipal principal, UserResponse user) {}

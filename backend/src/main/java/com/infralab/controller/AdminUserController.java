@@ -1,5 +1,6 @@
 package com.infralab.controller;
 
+import com.infralab.dto.PageResponse;
 import com.infralab.dto.UserRequests;
 import com.infralab.dto.UserResponse;
 import com.infralab.service.UserService;
@@ -24,7 +25,7 @@ public class AdminUserController {
     private final UserService users;
 
     @GetMapping
-    public UserResponse.Listing list(@RequestParam(defaultValue = "0") @Min(0) @Max(1000000) int page,
+    public PageResponse<UserResponse> list(@RequestParam(defaultValue = "0") @Min(0) @Max(1000000) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         return users.list(page, size);
     }
