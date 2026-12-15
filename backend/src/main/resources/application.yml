@@ -22,6 +22,13 @@ springdoc:
     enabled: ${OPENAPI_ENABLED:true}
   paths-to-match: /api/v1/**
 
+terminal:
+  environment-url: ${TERMINAL_ENVIRONMENT_URL:}
+  environment-token: ${TERMINAL_ENVIRONMENT_TOKEN:}
+  gateway-token: ${TERMINAL_GATEWAY_TOKEN:}
+  signing-key: ${TERMINAL_SIGNING_KEY:}
+  websocket-url: ${TERMINAL_WEBSOCKET_URL:}
+
 server:
   servlet:
     session:

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ShawnLab Terminal</title>
+  </head>
+  <body>
+    <main>
+      <h1>ShawnLab Terminal</h1>
+      <form id="connect">
+        <label>Lab session <input name="session" required maxlength="128" autocomplete="off" /></label>
+        <label>Node <input name="node" required value="workstation" maxlength="32" autocomplete="off" /></label>
+        <button type="submit">Mở terminal</button>
+        <button id="disconnect" type="button" disabled>Ngắt kết nối</button>
+      </form>
+      <p id="status" role="status"></p>
+      <div id="terminal" aria-label="Terminal"></div>
+    </main>
+    <script type="module" src="/src/terminal.js"></script>
+  </body>
+</html>

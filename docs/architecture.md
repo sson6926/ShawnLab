@@ -31,7 +31,7 @@ flowchart LR
 ## Hợp đồng Terminal Gateway
 
 1. Frontend xin ticket qua Business Backend bằng phiên đăng nhập hiện tại và CSRF. Backend kiểm tra quyền truy cập lab rồi lấy generation hiện tại từ Environment Service. Ticket ký bất đối xứng chứa `jti`, `sub`, `sessionId`, `environmentId`, `generation`, `node`, `aud=terminal-gateway` và `exp`.
-2. Gateway kiểm tra Origin và nhận ticket trong thông điệp xác thực đầu tiên trên WebSocket. Gateway xác minh chữ ký, audience, hạn dùng rồi consume `jti` nguyên tử. TTL đề xuất là 30 giây. Một replica dùng bộ nhớ có TTL với thời hạn vé nằm trong thời gian sống của tiến trình. Nếu yêu cầu chống replay qua restart hoặc nhiều replica, dùng kho consume nguyên tử dùng chung trước khi bật cấu hình đó.
+2. Gateway kiểm tra Origin và nhận ticket trong thông điệp xác thực đầu tiên trên WebSocket. Gateway xác minh chữ ký Ed25519, audience và hạn dùng, rồi yêu cầu Business Backend consume `jti` nguyên tử trong PostgreSQL. Ticket có TTL 30 giây. Trạng thái consume tồn tại qua các lần restart.
 3. Gateway giữ chỗ cho kết nối và đăng ký trạng thái `CONNECTING` có thể hủy trước khi resolve target. Nó đối chiếu generation, thời hạn, trạng thái `READY`, quyền hiện tại và giới hạn kết nối. Namespace, Pod, container và shell argv lấy từ [API nội bộ](environment-service.md#api-nội-bộ). Gateway kiểm tra Pod UID và trạng thái sẵn sàng trước khi gọi exec.
 4. Gateway xử lý event cho cả `CONNECTING` và `CONNECTED`. Sau khi exec mở, kiểm tra lại quyền và trạng thái môi trường trước khi chuyển sang `CONNECTED` và truyền I/O. Khi nhận invalidation, timer hết hạn hoặc revalidation từ chối, hủy context của stream và giải phóng chỗ.
 
@@ -74,3 +74,5 @@ Hai service dùng ServiceAccount riêng. Environment Service quản lý namespac
 | ADR-013 | Dùng tmux nếu cần khôi phục shell cũ |
 
 Đặc tả triển khai đầu tiên nằm ở [Environment Service](environment-service.md).
+
+Xem [Terminal Gateway](../terminal-gateway/README.md) để cấu hình ticket, WebSocket và manifest Gateway.

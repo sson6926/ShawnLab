@@ -58,7 +58,8 @@ public class SecurityConfig {
         return http
                 .securityContext(context -> context.securityContextRepository(securityContexts))
                 .requestCache(AbstractHttpConfigurer::disable)
-                .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens))
+                .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens)
+                        .ignoringRequestMatchers("/internal/v1/terminal/consume", "/internal/v1/terminal/access"))
                 .addFilterAfter(new SessionAuthenticationFilter(auth), SecurityContextHolderFilter.class)
                 .exceptionHandling(handling -> handling
                         .authenticationEntryPoint((request, response, exception) ->
@@ -76,6 +77,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/internal/v1/terminal/consume",
+                                "/internal/v1/terminal/access").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/lab-sessions/*/terminal-tickets").authenticated()
                         .requestMatchers("/api/v1/users/me", "/api/v1/users/me/password").authenticated()
                         .anyRequest().denyAll())
                 .logout(logout -> logout.logoutUrl("/api/v1/auth/logout")

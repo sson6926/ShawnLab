@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: terminal-gateway
+  namespace: shawnlab-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: terminal-gateway
+  template:
+    metadata:
+      labels:
+        app: terminal-gateway
+    spec:
+      serviceAccountName: terminal-gateway
+      terminationGracePeriodSeconds: 35
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: terminal-gateway
+          image: shawnlab-terminal-gateway:local
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: terminal-gateway-config
+            - secretRef:
+                name: terminal-gateway-secrets
+          env:
+            - name: TICKET_PUBLIC_KEY
+              value: /etc/terminal-gateway/ticket-public.pem
+          ports:
+            - name: http
+              containerPort: 8082
+          volumeMounts:
+            - name: ticket-public-key
+              mountPath: /etc/terminal-gateway
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+      volumes:
+        - name: ticket-public-key
+          configMap:
+            name: terminal-gateway-ticket-key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: terminal-gateway
+  namespace: shawnlab-system
+spec:
+  selector:
+    app: terminal-gateway
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
