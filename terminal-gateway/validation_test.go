@@ -42,3 +42,36 @@ func TestAnswerFileValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestConfiguredFileValidation(t *testing.T) {
+	const token = "test-credential-for-validation-only"
+	const payload = `{"sessionId":"session","environmentId":"env","generation":2,"node":"workstation",` +
+		`"workspace":"/tmp","relativePath":"answer.txt","expectedText":"hello"}`
+	for _, test := range []struct {
+		name, auth, body string
+		change           bool
+		status           int
+	}{
+		{"requires authentication", "", payload, false, http.StatusUnauthorized},
+		{"passes on matching content", token, payload, false, http.StatusOK},
+		{"rejects changed target", token, payload, true, http.StatusConflict},
+		{"rejects malformed relative path", token, strings.Replace(payload, "answer.txt", "/answer.txt", 1), false, http.StatusBadRequest},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			resolver := &testAuthority{target: resolved{Target: target{UID: "original"}}}
+			if test.change {
+				resolver.changed = &resolved{Target: target{UID: "replacement"}}
+			}
+			handler := fileTextEqualsHandler(token, resolver, func(_ context.Context, _ target, input textFileRequest) (bool, error) {
+				return input.ExpectedText == "hello" && input.RelativePath == "answer.txt", nil
+			})
+			request := httptest.NewRequest(http.MethodPost, "/internal/v1/validation/file-text-equals", strings.NewReader(test.body))
+			request.Header.Set("Authorization", "Bearer "+test.auth)
+			response := httptest.NewRecorder()
+			handler(response, request)
+			if response.Code != test.status {
+				t.Fatalf("status = %d, body = %q, want %d", response.Code, response.Body, test.status)
+			}
+		})
+	}
+}

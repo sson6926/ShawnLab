@@ -24,6 +24,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.JsonNode;
 
 @Service
 public class TerminalAccessService {
@@ -31,7 +32,8 @@ public class TerminalAccessService {
     private static final Pattern NODE = Pattern.compile("[a-z0-9]([-a-z0-9]{0,30}[a-z0-9])?");
     private static final String AUTHORIZED = """
             s.id = :session AND s.user_id = :subject AND s.environment_id = :environment
-            AND s.revoked_at IS NULL AND u.status = 'ACTIVE'
+            AND s.revoked_at IS NULL AND s.reset_command_id IS NULL AND u.status = 'ACTIVE'
+            AND (s.lab_version_id IS NULL OR (s.status='READY' AND s.generation=:generation))
             """;
     private final JdbcClient jdbc;
     private final JsonMapper json = JsonMapper.builder().build();
@@ -63,6 +65,7 @@ public class TerminalAccessService {
     record TicketRow(UUID id, long issued, long expires) {}
     public record Ticket(String ticket, String websocketUrl, int expiresIn) {}
     public record Access(UUID jti, UUID sub, String sessionId, String environmentId, long generation, String node) {}
+    record CommandOutcome(String status, String reason) {}
 
     public void bind(String session, UUID user, String environment) {
         validateID(session);
@@ -96,7 +99,8 @@ public class TerminalAccessService {
         }
         String environment = jdbc.sql("""
                 SELECT s.environment_id FROM lab_sessions s JOIN users u ON u.id=s.user_id
-                WHERE s.id=:session AND s.user_id=:subject AND s.revoked_at IS NULL AND u.status='ACTIVE'
+                WHERE s.id=:session AND s.user_id=:subject AND s.revoked_at IS NULL
+                    AND s.reset_command_id IS NULL AND u.status='ACTIVE'
                 """).param("session", session).param("subject", user).query(String.class).optional()
                 .orElseThrow(() -> status(HttpStatus.FORBIDDEN));
         if (keyPath.isBlank() || !validWebsocketUrl()) {
@@ -172,11 +176,24 @@ public class TerminalAccessService {
 
     Environment environment(String id) {
         validateID(id);
+        var value = environmentGet("/internal/v1/environments/" + id);
+        var expires = value.path("expiresAt").asText("");
+        return new Environment(value.path("sessionId").asText(), value.path("status").asText(),
+                value.path("generation").asLong(), value.path("revision").asLong(),
+                expires.isEmpty() ? null : OffsetDateTime.parse(expires));
+    }
+
+    CommandOutcome commandOutcome(String environment, UUID command) {
+        validateID(environment);
+        var value = environmentGet("/internal/v1/environments/" + environment + "/commands/" + command);
+        return new CommandOutcome(value.path("outcome").asText(), value.path("reason").asText("COMMAND_REJECTED"));
+    }
+
+    private JsonNode environmentGet(String path) {
         if (environmentUrl.isBlank() || environmentToken.length() < 32) {
             throw status(HttpStatus.SERVICE_UNAVAILABLE);
         }
-        var request = HttpRequest.newBuilder(URI.create(environmentUrl.replaceAll("/+$", "")
-                + "/internal/v1/environments/" + id)).timeout(Duration.ofSeconds(3))
+        var request = HttpRequest.newBuilder(URI.create(environmentUrl.replaceAll("/+$", "") + path)).timeout(Duration.ofSeconds(3))
                 .header("Authorization", "Bearer " + environmentToken).GET().build();
         try {
             var response = http.send(request, HttpResponse.BodyHandlers.ofString());
@@ -186,11 +203,7 @@ public class TerminalAccessService {
             if (response.statusCode() != 200) {
                 throw status(HttpStatus.SERVICE_UNAVAILABLE);
             }
-            var value = json.readTree(response.body());
-            var expires = value.path("expiresAt").asText("");
-            return new Environment(value.path("sessionId").asText(), value.path("status").asText(),
-                    value.path("generation").asLong(), value.path("revision").asLong(),
-                    expires.isEmpty() ? null : OffsetDateTime.parse(expires));
+            return json.readTree(response.body());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw status(HttpStatus.SERVICE_UNAVAILABLE);

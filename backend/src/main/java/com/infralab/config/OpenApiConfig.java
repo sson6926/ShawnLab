@@ -37,13 +37,23 @@ public class OpenApiConfig {
                     .summary("End the current session")
                     .responses(new ApiResponses().addApiResponse("204", new ApiResponse().description("Signed out")))));
 
-            api.getPaths().values().forEach(path -> path.readOperationsMap().forEach((method, operation) -> {
+            api.getPaths().forEach((route, path) -> path.readOperationsMap().forEach((method, operation) -> {
                 if (MUTATING_METHODS.contains(method)) {
                     operation.addParametersItem(new HeaderParameter()
                             .name("X-CSRF-TOKEN")
                             .required(true)
                             .schema(new StringSchema())
                             .description("Token returned by GET /api/v1/auth/csrf for the current session."));
+                }
+                if (route.startsWith("/api/v1/admin/")) {
+                    operation.getResponses().addApiResponse("403", new ApiResponse().description("An ADMIN session is required."));
+                }
+                if (route.endsWith("/{versionId}/publish") || (route.endsWith("/{versionId}") && method == PathItem.HttpMethod.PUT)) {
+                    if (operation.getParameters() != null) operation.getParameters().stream()
+                            .filter(parameter -> "If-Match".equalsIgnoreCase(parameter.getName())).forEach(parameter -> parameter.setRequired(true));
+                    operation.getResponses().addApiResponse("428", new ApiResponse().description("The current draft ETag is required."));
+                    operation.getResponses().addApiResponse("412", new ApiResponse().description("The draft revision has changed."));
+                    if (route.endsWith("/publish")) operation.getResponses().addApiResponse("422", new ApiResponse().description("The draft is incomplete or invalid."));
                 }
             }));
         };

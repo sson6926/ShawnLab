@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS processed_commands (
     outcome text NOT NULL DEFAULT 'ACCEPTED',
     processed_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE processed_commands ADD COLUMN IF NOT EXISTS environment_id text;
 
 CREATE TABLE IF NOT EXISTS reconcile_jobs (
     environment_id text PRIMARY KEY REFERENCES environments(id),

@@ -121,6 +121,7 @@ func run(signalContext context.Context) error {
 		}
 		executor := kubeExecutor{config: kube, client: api}
 		g.validation = answerFileHandler(token, u, executor.checkAnswerFile)
+		g.fileValidation = fileTextEqualsHandler(token, u, executor.checkTextFile)
 	}
 	done := make(chan struct{})
 	go func() {

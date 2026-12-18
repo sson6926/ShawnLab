@@ -61,6 +61,10 @@ Admin gọi `POST /api/v1/admin/labs` với `title`, `slug` và `difficulty`. Ha
 
 API trả `201 Created` với `labId` và `versionId` của bản nháp số 1. Slug trùng trả `409` với mã `LAB_SLUG_EXISTS`.
 
+Đọc bản nháp để lấy `ETag`, gửi nội dung qua `PUT /api/v1/admin/labs/{labId}/versions/{versionId}` rồi xuất bản bằng `POST /api/v1/admin/labs/{labId}/versions/{versionId}/publish`. Hai yêu cầu ghi dùng `If-Match` với `ETag` mới nhất. Xem [hợp đồng API](../docs/backend-completion-plan.md) cho cấu hình môi trường, lịch sử phiên, reset, bộ chấm và API vận hành.
+
+Biến `LABS_RUNTIME_PROFILES` nhận một mảng JSON gồm các profile do người vận hành khai báo. Khi bỏ qua, backend cung cấp `busybox-basic` dùng runner `shawnlab-lab-runner:v1` với `FILE_TEXT_EQUALS` và `busybox-legacy` dùng BusyBox với `MVP_ANSWER_FILE`. Để bật reset và xuất bản lab dùng checker mới, làm theo [hướng dẫn K3s](../deploy/mvp/README.md#build-và-nạp-image).
+
 Chạy kiểm thử tích hợp PostgreSQL bằng `mvn -f backend/pom.xml verify` khi Docker đang chạy.
 
 ## Demo luồng người học

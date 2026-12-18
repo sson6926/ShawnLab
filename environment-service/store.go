@@ -49,8 +49,8 @@ func (s store) initialize(ctx context.Context, capacity budget) error {
 func (s store) apply(ctx context.Context, c command, hash []byte) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		insert, err := tx.Exec(ctx, `
-			INSERT INTO processed_commands(command_id,payload_hash) VALUES ($1,$2)
-			ON CONFLICT DO NOTHING`, c.ID, hash)
+			INSERT INTO processed_commands(command_id,payload_hash,environment_id) VALUES ($1,$2,$3)
+			ON CONFLICT DO NOTHING`, c.ID, hash, c.EnvironmentID)
 		if err != nil {
 			return err
 		}

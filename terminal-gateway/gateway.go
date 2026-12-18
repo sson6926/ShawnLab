@@ -33,19 +33,20 @@ type active struct {
 }
 
 type gateway struct {
-	root         context.Context
-	key          ed25519.PublicKey
-	origins      map[string]bool
-	authority    authority
-	executor     terminalExecutor
-	slots        chan struct{}
-	draining     atomic.Bool
-	opened       atomic.Uint64
-	closed       atomic.Uint64
-	metricsToken string
-	validation   http.HandlerFunc
-	mu           sync.Mutex
-	active       map[string]active
+	root           context.Context
+	key            ed25519.PublicKey
+	origins        map[string]bool
+	authority      authority
+	executor       terminalExecutor
+	slots          chan struct{}
+	draining       atomic.Bool
+	opened         atomic.Uint64
+	closed         atomic.Uint64
+	metricsToken   string
+	validation     http.HandlerFunc
+	fileValidation http.HandlerFunc
+	mu             sync.Mutex
+	active         map[string]active
 
 	revalidate time.Duration
 	idle       time.Duration
@@ -64,6 +65,9 @@ func (g *gateway) routes() http.Handler {
 	mux.HandleFunc("GET /ws/v1/terminal", g.serve)
 	if g.validation != nil {
 		mux.HandleFunc("POST /internal/v1/validation/answer-file", g.validation)
+	}
+	if g.fileValidation != nil {
+		mux.HandleFunc("POST /internal/v1/validation/file-text-equals", g.fileValidation)
 	}
 	if g.metricsToken != "" {
 		token := sha256.Sum256([]byte("Bearer " + g.metricsToken))

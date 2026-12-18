@@ -46,6 +46,9 @@ terminal:
 
 labs:
   enabled: ${LABS_ENABLED:false}
+  reset-enabled: ${LABS_RESET_ENABLED:false}
+  file-checks-enabled: ${LABS_FILE_CHECKS_ENABLED:false}
+  runtime-profiles: ${LABS_RUNTIME_PROFILES:}
   gateway-url: ${LABS_GATEWAY_URL:}
   validation-token: ${LABS_VALIDATION_TOKEN:}
 

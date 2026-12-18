@@ -70,6 +70,32 @@ func testCluster() cluster {
 	return cluster{api: api, gatewayNamespace: "shawnlab-system", gatewayAccount: "terminal-gateway"}
 }
 
+func TestCommandOutcomeIsScopedAndInternal(t *testing.T) {
+	ctx, store := testStore(t)
+	_, err := store.db.Exec(ctx, `INSERT INTO processed_commands(command_id,environment_id,payload_hash,outcome)
+		VALUES ('reset-command','lab-environment','abc','GENERATION_MISMATCH')`)
+	requireOK(t, err)
+	for _, test := range []struct {
+		id, token string
+		status    int
+	}{
+		{"lab-environment", "backend", http.StatusOK},
+		{"lab-environment", "gateway", http.StatusUnauthorized},
+		{"other-environment", "backend", http.StatusNotFound},
+	} {
+		request := httptest.NewRequest(http.MethodGet, "/internal/v1/environments/"+test.id+"/commands/reset-command", nil)
+		request.Header.Set("Authorization", "Bearer "+test.token)
+		response := httptest.NewRecorder()
+		store.routes("backend", "gateway").ServeHTTP(response, request)
+		if response.Code != test.status {
+			t.Fatalf("status = %d, body = %q, want %d", response.Code, response.Body, test.status)
+		}
+		if test.status == http.StatusOK && !strings.Contains(response.Body.String(), `"outcome":"REJECTED","reason":"GENERATION_MISMATCH"`) {
+			t.Fatalf("unexpected response: %s", response.Body)
+		}
+	}
+}
+
 const testSpec = `{"labVersionId":"v1","ttlSeconds":600,"spec":{"nodes":[{
 	"name":"workstation","image":"busybox:1.37","cpuMillicores":100,"memoryMiB":64,
 	"command":["/bin/sh","-c","trap 'exit 0' TERM; while :; do sleep 1 & wait $!; done"],

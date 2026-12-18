@@ -4,6 +4,10 @@ Luồng demo dùng một bài lab mẫu, một PostgreSQL với hai database `bu
 
 ## Build và nạp image
 
+Để bật reset và checker `FILE_TEXT_EQUALS`, build thêm runner bằng `docker build -t shawnlab-lab-runner:v1 environment-service/runner` và nạp image này lên node dùng để chạy bài lab. Cập nhật Environment Service và Terminal Gateway trước, sau đó cập nhật Business Backend có migration mới. Đặt `LABS_RESET_ENABLED=true` và `LABS_FILE_CHECKS_ENABLED=true` trong `business-backend-config`, rồi khởi động lại Business Backend để áp dụng cấu hình. Profile `busybox-basic` dùng runner với thư mục bài tập `/tmp`. Profile `busybox-legacy` dùng BusyBox và bộ chấm của bài seed cũ.
+
+Luồng soạn lab, reset, chấm bài và vận hành phiên được mô tả trong [hợp đồng API hoàn thiện backend](../../docs/backend-completion-plan.md).
+
 ```sh
 docker build -t shawnlab-backend:mvp backend
 docker build -t shawnlab-web:mvp frontend

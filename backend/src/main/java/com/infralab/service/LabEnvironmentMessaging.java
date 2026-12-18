@@ -82,28 +82,35 @@ class LabEnvironmentMessaging {
 
     @RabbitListener(queues = "shawnlab.business.environment.lifecycle")
     void lifecycle(Message message) {
-        String environment;
-        String status;
-        String reason;
-        long generation;
-        long revision;
-        OffsetDateTime expires;
+        Lifecycle event;
         try {
-            var event = json.readTree(message.getBody());
-            if (event.path("eventVersion").asInt() != 1
-                    || "environment.command.rejected".equals(event.path("eventType").asText())) return;
-            var data = event.path("data");
-            environment = event.path("environmentId").asText();
-            status = data.path("status").asText();
-            revision = event.path("revision").asLong();
-            generation = event.path("generation").asLong();
-            reason = data.path("reason").asText(null);
+            var payload = json.readTree(message.getBody());
+            if (payload.path("eventVersion").asInt() != 1) return;
+            var data = payload.path("data");
+            String type = payload.path("eventType").asText("");
+            String environment = payload.path("environmentId").asText("");
+            if (environment.isEmpty()) return;
+            var command = data.path("commandId").asText("");
             var deadline = data.path("expiresAt").asText("");
-            expires = deadline.isEmpty() ? null : OffsetDateTime.parse(deadline);
-            if (environment.isEmpty() || status.isEmpty() || revision < 1) return;
+            event = new Lifecycle(type, environment, data.path("status").asText(""), data.path("reason").asText(null),
+                    payload.path("generation").asLong(), payload.path("revision").asLong(),
+                    deadline.isEmpty() ? null : OffsetDateTime.parse(deadline), command);
         } catch (RuntimeException ex) {
             throw new AmqpRejectAndDontRequeueException("Invalid lifecycle event", ex);
         }
-        labs.project(environment, status, generation, revision, expires, reason);
+        if ("environment.command.rejected".equals(event.type())) {
+            UUID command;
+            try {
+                command = UUID.fromString(event.command());
+            } catch (IllegalArgumentException ex) {
+                return;
+            }
+            labs.rejectReset(event.environment(), command, event.reason() == null ? "COMMAND_REJECTED" : event.reason());
+        } else if (!event.status().isEmpty() && event.revision() > 0) {
+            labs.project(event.environment(), event.status(), event.generation(), event.revision(), event.expires(), event.reason());
+        }
     }
+
+    private record Lifecycle(String type, String environment, String status, String reason, long generation, long revision,
+            OffsetDateTime expires, String command) {}
 }

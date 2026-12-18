@@ -25,7 +25,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.json.JsonMapper;
 
 @Testcontainers
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "labs.file-checks-enabled=true")
 class LabCreationIT {
     private static final String LABS = "/api/v1/admin/labs";
     private static final String PASSWORD = "test-lab-account";
@@ -123,6 +123,66 @@ class LabCreationIT {
     }
 
     @Test
+    void authorsPublishesVersionsAndReadsArchivedSessionContent() throws Exception {
+        var admin = signIn(true);
+        var learner = signIn(false);
+        var created = json.readTree(admin.post(LABS, labRequest("version-workflow")).body());
+        String lab = LABS + "/" + created.path("labId").asText();
+        String versionId = created.path("versionId").asText();
+        String version = lab + "/versions/" + versionId;
+        var draft = admin.get(version);
+        String firstTag = draft.headers().firstValue("ETag").orElseThrow();
+        assertThat(learner.get(version).statusCode()).isEqualTo(403);
+        assertThat(admin.send("POST", version + "/publish", null, null).statusCode()).isEqualTo(428);
+        var invalid = admin.send("POST", version + "/publish", null, firstTag);
+        assertThat(invalid.statusCode()).isEqualTo(422);
+        assertThat(json.readTree(invalid.body()).path("errors").isArray()).isTrue();
+        String content = """
+                {"introduction":"First version","durationSeconds":1800,
+                 "environment":{"nodes":[{"name":"workstation","profile":"busybox-basic","cpuMillicores":100,
+                 "memoryMiB":64,"terminalEnabled":true}]},"steps":[{"key":"answer","title":"Answer","instruction":"Create a file",
+                 "checks":[{"name":"File","type":"FILE_TEXT_EQUALS","configuration":{"node":"workstation",
+                 "relativePath":"answer.txt","expectedText":"hello"}}]}]}
+                """;
+        var saved = admin.send("PUT", version, content, firstTag);
+        assertThat(saved.statusCode()).isEqualTo(200);
+        String savedTag = saved.headers().firstValue("ETag").orElseThrow();
+        assertThat(admin.send("PUT", version, content, firstTag).statusCode()).isEqualTo(412);
+        assertThat(admin.send("POST", version + "/publish", null, savedTag).statusCode()).isEqualTo(200);
+        assertThat(admin.send("PATCH", lab, "{\"slug\":\"changed\"}", null).statusCode()).isEqualTo(409);
+        assertThat(learner.get("/api/v1/labs/version-workflow").statusCode()).isEqualTo(200);
+        String session = UUID.randomUUID().toString();
+        jdbc.sql("""
+                INSERT INTO lab_sessions(id,user_id,environment_id,lab_version_id,status,generation)
+                VALUES (:id,:user,:env,CAST(:version AS uuid),'TERMINATED',1)
+                """).param("id", session).param("user", learner.userId).param("env", UUID.randomUUID().toString())
+                .param("version", versionId).update();
+        var clone = admin.post(lab + "/versions", Map.of("sourceVersionId", versionId));
+        assertThat(clone.statusCode()).isEqualTo(201);
+        assertThat(admin.post(lab + "/versions", Map.of("sourceVersionId", versionId)).statusCode()).isEqualTo(409);
+        String clonePath = clone.headers().firstValue("Location").orElseThrow();
+        var newContent = admin.send("PUT", clonePath, content.replace("First version", "Second version"),
+                clone.headers().firstValue("ETag").orElseThrow());
+        assertThat(newContent.statusCode()).isEqualTo(200);
+        assertThat(admin.send("POST", clonePath + "/publish", null, newContent.headers().firstValue("ETag").orElseThrow())
+                .statusCode()).isEqualTo(200);
+        assertThat(json.readTree(learner.get("/api/v1/labs/version-workflow").body()).path("introduction").asText())
+                .isEqualTo("Second version");
+        assertThat(admin.send("POST", lab + "/archive", null, null).statusCode()).isEqualTo(204);
+        assertThat(learner.get("/api/v1/labs/version-workflow").statusCode()).isEqualTo(404);
+        String sessionLab = "/api/v1/lab-sessions/" + session + "/lab";
+        assertThat(json.readTree(learner.get(sessionLab).body()).path("introduction").asText()).isEqualTo("First version");
+        assertThat(admin.get(sessionLab).statusCode()).isEqualTo(404);
+        assertThat(learner.get("/api/v1/lab-sessions").statusCode()).isEqualTo(200);
+        assertThat(admin.get("/api/v1/admin/lab-sessions/" + session).statusCode()).isEqualTo(200);
+        assertThat(admin.get("/api/v1/admin/lab-sessions/metrics").statusCode()).isEqualTo(200);
+        var openApi = admin.get("/v3/api-docs");
+        assertThat(openApi.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(openApi.body()).path("paths").path(LABS + "/{labId}/versions/{versionId}/publish")
+                .path("post").path("responses").has("422")).isTrue();
+    }
+
+    @Test
     void rollsBackLabWhenInitialDraftInsertFails() throws Exception {
         var admin = signIn(true);
         jdbc.sql("""
@@ -196,6 +256,18 @@ class LabCreationIT {
             return http.send(request(path).header(csrfHeader, csrfToken).header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
                     HttpResponse.BodyHandlers.ofString());
+        }
+
+        HttpResponse<String> get(String path) throws Exception {
+            return http.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString());
+        }
+
+        HttpResponse<String> send(String method, String path, String body, String match) throws Exception {
+            var builder = request(path).header(csrfHeader, csrfToken);
+            if (body != null) builder.header("Content-Type", "application/json");
+            if (match != null) builder.header("If-Match", match);
+            return http.send(builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
         }
 
         private HttpRequest.Builder request(String path) {

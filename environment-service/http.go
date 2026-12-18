@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -28,9 +29,40 @@ func (s store) routes(backendToken, gatewayToken string) http.Handler {
 		w.WriteHeader(http.StatusOK)
 	})
 	mux.HandleFunc("GET /internal/v1/environments/{environmentId}", authorize(s.snapshotHTTP, backendToken, gatewayToken))
+	mux.HandleFunc("GET /internal/v1/environments/{environmentId}/commands/{commandId}", authorize(s.commandHTTP, backendToken))
 	mux.HandleFunc("GET /internal/v1/environments/{environmentId}/nodes/{node}/terminal-target", authorize(s.terminalHTTP, gatewayToken))
 	mux.HandleFunc("GET /metrics", authorize(s.metricsHTTP, backendToken))
 	return mux
+}
+
+func (s store) commandHTTP(w http.ResponseWriter, r *http.Request) {
+	environmentID, commandID := r.PathValue("environmentId"), r.PathValue("commandId")
+	if !identifier.MatchString(environmentID) || !identifier.MatchString(commandID) {
+		problem(w, http.StatusBadRequest, "INVALID_COMMAND_ID")
+		return
+	}
+	result := struct {
+		CommandID   string    `json:"commandId"`
+		Outcome     string    `json:"outcome"`
+		Reason      string    `json:"reason,omitempty"`
+		ProcessedAt time.Time `json:"processedAt"`
+	}{CommandID: commandID}
+	var outcome string
+	err := s.db.QueryRow(r.Context(), `SELECT outcome,processed_at FROM processed_commands
+		WHERE environment_id=$1 AND command_id=$2`, environmentID, commandID).Scan(&outcome, &result.ProcessedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		problem(w, http.StatusNotFound, "COMMAND_NOT_FOUND")
+		return
+	}
+	if readError(w, err) {
+		return
+	}
+	if outcome == "ACCEPTED" {
+		result.Outcome = outcome
+	} else {
+		result.Outcome, result.Reason = "REJECTED", outcome
+	}
+	jsonResponse(w, http.StatusOK, result)
 }
 
 func (s store) metricsHTTP(w http.ResponseWriter, r *http.Request) {
