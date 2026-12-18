@@ -62,3 +62,7 @@ Admin gọi `POST /api/v1/admin/labs` với `title`, `slug` và `difficulty`. Ha
 API trả `201 Created` với `labId` và `versionId` của bản nháp số 1. Slug trùng trả `409` với mã `LAB_SLUG_EXISTS`.
 
 Chạy kiểm thử tích hợp PostgreSQL bằng `mvn -f backend/pom.xml verify` khi Docker đang chạy.
+
+## Demo luồng người học
+
+Xem [hướng dẫn triển khai MVP trên K3s](../deploy/mvp/README.md) để bật cấp phát theo phiên, tạo dữ liệu bài mẫu và thử chấm bài trong Pod.

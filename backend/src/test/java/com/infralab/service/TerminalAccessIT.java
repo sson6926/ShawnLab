@@ -84,7 +84,7 @@ class TerminalAccessIT {
 
     private TerminalAccessService service(String url, Path key) {
         return new TerminalAccessService(jdbc, url, "e".repeat(32), "t".repeat(32),
-                key.toString(), "wss://terminal.example.test/ws/v1/terminal");
+                key.toString(), "wss://terminal.example.test/ws/v1/terminal", false);
     }
 
     private boolean consume(TerminalAccessService service, TerminalAccessService.Access access) {

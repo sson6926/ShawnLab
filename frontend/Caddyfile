@@ -1,0 +1,22 @@
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://:8443 {
+	tls /etc/shawnlab-tls/tls.crt /etc/shawnlab-tls/tls.key
+
+	handle /api/* {
+		reverse_proxy business-backend:8080
+	}
+
+	handle /ws/v1/terminal {
+		reverse_proxy terminal-gateway:8082
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}

@@ -171,7 +171,7 @@ func (r reconciler) finish(ctx context.Context, conn *pgxpool.Conn, e environmen
 				return transitionCommand(ctx, tx, e.snapshot, terminating, "environment.terminating", "RESET_TIMEOUT", "")
 			}
 			if !result.cleaned {
-				return postpone(ctx, tx, e.ID, 2*time.Second, true)
+				return postpone(ctx, tx, e.ID, 2*time.Second, result.err != nil)
 			}
 			if err := recordCleaned(ctx, tx, e); err != nil {
 				return err
@@ -183,7 +183,7 @@ func (r reconciler) finish(ctx context.Context, conn *pgxpool.Conn, e environmen
 			return r.startProvisioning(ctx, tx, e, now)
 		case terminating:
 			if !result.cleaned {
-				return postpone(ctx, tx, e.ID, 2*time.Second, true)
+				return postpone(ctx, tx, e.ID, 2*time.Second, result.err != nil)
 			}
 			return r.markTerminated(ctx, tx, e)
 		}

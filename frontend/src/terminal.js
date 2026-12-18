@@ -1,12 +1,16 @@
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
+import { postWithCsrf, readApiJson } from './api.js'
+import { setupAuth } from './auth.js'
+import { setupLabWorkspace } from './labs.js'
 import './terminal.css'
 
 const display = document.querySelector('#terminal')
 const status = document.querySelector('#status')
-const form = document.querySelector('#connect')
-const submit = form.querySelector('button[type=submit]')
+const form = document.querySelector('#manual-connect')
+const panel = document.querySelector('#terminal-panel')
+const submit = document.querySelector('#reconnect')
 const disconnect = document.querySelector('#disconnect')
 const terminal = new Terminal({
   cursorBlink: true,
@@ -18,9 +22,14 @@ terminal.loadAddon(fit)
 terminal.open(display)
 let socket
 let ready = false
+let signedIn = false
+let connectionVersion = 0
+let target
 const encoder = new TextEncoder()
 
-new ResizeObserver(() => fit.fit()).observe(display)
+new ResizeObserver(() => {
+  if (signedIn && !panel.hidden) fit.fit()
+}).observe(display)
 terminal.onResize(({ cols, rows }) => {
   if (ready) socket.send(JSON.stringify({ type: 'resize', cols, rows }))
 })
@@ -41,39 +50,82 @@ disconnect.addEventListener('click', () => socket?.close(1000))
 window.addEventListener('pagehide', () => socket?.close(1000))
 form.elements.session.value = new URLSearchParams(location.search).get('session') ?? ''
 
-form.addEventListener('submit', async (event) => {
+function setTarget(next, autoConnect = false) {
+  if (next && target?.session === next.session && target?.node === next.node
+      && target?.generation === next.generation) return
+  connectionVersion++
+  const previous = socket
+  socket = undefined
+  ready = false
+  target = next
+  previous?.close(1000)
+  panel.hidden = !next
+  submit.disabled = false
+  disconnect.disabled = true
+  status.textContent = ''
+  terminal.reset()
+  if (next) fit.fit()
+  if (autoConnect) void connect()
+}
+
+const labs = setupLabWorkspace(setTarget, (message) => auth.requireLogin(message))
+const auth = setupAuth((authenticated) => {
+  signedIn = authenticated
+  setTarget(undefined)
+  labs.setAuthenticated(authenticated)
+})
+
+form.addEventListener('submit', (event) => {
   event.preventDefault()
-  if (submit.disabled) return
+  setTarget({ session: form.elements.session.value.trim(), node: form.elements.node.value.trim() })
+  void connect()
+})
+submit.addEventListener('click', connect)
+
+async function connect() {
+  if (!signedIn || !target || submit.disabled) return
   submit.disabled = true
+  const version = connectionVersion
   status.textContent = 'Đang xin quyền truy cập'
 
   try {
-    const csrfResponse = await fetch('/api/v1/auth/csrf')
-    if (!csrfResponse.ok) throw new Error('Không lấy được CSRF token')
-    const csrf = await csrfResponse.json()
-    const session = encodeURIComponent(form.elements.session.value.trim())
-    const response = await fetch(`/api/v1/lab-sessions/${session}/terminal-tickets`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.token },
-      body: JSON.stringify({ node: form.elements.node.value.trim() }),
+    const session = encodeURIComponent(target.session)
+    const response = await postWithCsrf(`/api/v1/lab-sessions/${session}/terminal-tickets`, {
+      node: target.node,
     })
+    if (version !== connectionVersion) return
+    if (response.status === 401) {
+      auth.requireLogin('Phiên đăng nhập đã hết hạn. Đăng nhập lại để mở terminal.')
+      return
+    }
     if (!response.ok) {
-      throw new Error(response.status === 401 ? 'Đăng nhập ShawnLab trước khi mở terminal' :
+      throw new Error(response.status === 403 ? 'Tài khoản chưa có quyền truy cập Lab Session này.' :
+        response.status === 503 ? 'Dịch vụ cấp terminal chưa sẵn sàng. Vui lòng thử lại sau.' :
         `Không cấp được terminal ticket (HTTP ${response.status})`)
     }
-    const { ticket, websocketUrl } = await response.json()
+    const ticketResponse = await readApiJson(response)
+    const { ticket, websocketUrl } = ticketResponse ?? {}
+    if (typeof ticket !== 'string' || !ticket || typeof websocketUrl !== 'string' || !websocketUrl) {
+      throw new Error('Phản hồi thiếu terminal ticket hoặc URL Gateway.')
+    }
     const endpoint = new URL(websocketUrl)
-    if (endpoint.protocol !== 'wss:') throw new Error('Gateway phải dùng WSS')
-    socket = new WebSocket(endpoint)
-    socket.binaryType = 'arraybuffer'
+    const loopbackDev = import.meta.env.DEV && location.hostname === '127.0.0.1' &&
+      endpoint.protocol === 'ws:' && endpoint.hostname === '127.0.0.1'
+    if (endpoint.protocol !== 'wss:' && !loopbackDev) throw new Error('Gateway phải dùng WSS')
+    if (version !== connectionVersion) return
+    const connection = new WebSocket(endpoint)
+    socket = connection
+    connection.binaryType = 'arraybuffer'
     disconnect.disabled = false
     let reason = ''
 
-    socket.addEventListener('open', () => {
+    connection.addEventListener('open', () => {
+      if (socket !== connection) return
       fit.fit()
-      socket.send(JSON.stringify({ type: 'auth', ticket, cols: terminal.cols, rows: terminal.rows }))
+      connection.send(JSON.stringify({ type: 'auth', ticket, cols: terminal.cols, rows: terminal.rows }))
     })
-    socket.addEventListener('message', ({ data }) => {
+    connection.addEventListener('message', ({ data }) => {
+      if (socket !== connection) return
       if (typeof data !== 'string') {
         if (ready) terminal.write(new Uint8Array(data))
         return
@@ -88,14 +140,17 @@ form.addEventListener('submit', async (event) => {
         reason = message.reason
       }
     })
-    socket.addEventListener('close', (event) => {
+    connection.addEventListener('close', (event) => {
+      if (socket !== connection) return
+      socket = undefined
       ready = false
       submit.disabled = false
       disconnect.disabled = true
       status.textContent = reason || event.reason || 'Đã ngắt kết nối'
     })
   } catch (error) {
+    if (version !== connectionVersion) return
     status.textContent = error.message
     submit.disabled = false
   }
-})
+}

@@ -1,0 +1,113 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: business-backend
+  namespace: shawnlab-system
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: business-backend
+  template:
+    metadata:
+      labels:
+        app: business-backend
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: business-backend
+          image: shawnlab-backend:mvp
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: business-backend-config
+            - secretRef:
+                name: business-backend-secrets
+          env:
+            - name: TERMINAL_SIGNING_KEY
+              value: /etc/shawnlab-ticket/ticket-private.pem
+            - name: LABS_ENABLED
+              value: "true"
+            - name: SESSION_COOKIE_SECURE
+              value: "true"
+            - name: OPENAPI_ENABLED
+              value: "false"
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: http
+          volumeMounts:
+            - name: ticket-private
+              mountPath: /etc/shawnlab-ticket
+              readOnly: true
+      volumes:
+        - name: ticket-private
+          secret:
+            secretName: business-backend-ticket-key
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: business-backend
+  namespace: shawnlab-system
+spec:
+  selector:
+    app: business-backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shawnlab-web
+  namespace: shawnlab-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: shawnlab-web
+  template:
+    metadata:
+      labels:
+        app: shawnlab-web
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: web
+          image: shawnlab-web:mvp
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: https
+              containerPort: 8443
+          readinessProbe:
+            httpGet:
+              scheme: HTTPS
+              path: /
+              port: https
+          volumeMounts:
+            - name: tls
+              mountPath: /etc/shawnlab-tls
+              readOnly: true
+      volumes:
+        - name: tls
+          secret:
+            secretName: shawnlab-web-tls
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shawnlab-web
+  namespace: shawnlab-system
+spec:
+  selector:
+    app: shawnlab-web
+  ports:
+    - name: https
+      port: 8443
+      targetPort: https

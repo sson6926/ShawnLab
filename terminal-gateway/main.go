@@ -46,12 +46,23 @@ func run(signalContext context.Context) error {
 		return errors.New("TICKET_PUBLIC_KEY must be an Ed25519 public key")
 	}
 	origins := make(map[string]bool)
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = ":8082"
+	}
+	localWs := os.Getenv("ALLOW_LOOPBACK_WS") == "true"
+	if localWs && !strings.HasPrefix(addr, "127.0.0.1:") {
+		return errors.New("ALLOW_LOOPBACK_WS requires HTTP_ADDR bound to 127.0.0.1")
+	}
 	for _, entry := range strings.Split(os.Getenv("ALLOWED_ORIGINS"), ",") {
 		origin := strings.TrimSpace(entry)
 		parsed, err := url.Parse(origin)
-		if err != nil || parsed.Scheme != "https" || parsed.Host == "" ||
+		if err != nil || parsed.Host == "" ||
 			parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
-			return errors.New("ALLOWED_ORIGINS must contain explicit HTTPS origins")
+			return errors.New("ALLOWED_ORIGINS must contain explicit origins")
+		}
+		if parsed.Scheme != "https" && !(localWs && parsed.Scheme == "http" && parsed.Hostname() == "127.0.0.1") {
+			return errors.New("ALLOWED_ORIGINS must use HTTPS or an explicitly enabled HTTP loopback origin")
 		}
 		origins[origin] = true
 	}
@@ -104,15 +115,18 @@ func run(signalContext context.Context) error {
 		active: make(map[string]active), revalidate: 30 * time.Second, idle: 10 * time.Minute,
 		metricsToken: os.Getenv("METRICS_TOKEN"),
 	}
+	if token := os.Getenv("LABS_VALIDATION_TOKEN"); token != "" {
+		if len(token) < 32 {
+			return errors.New("LABS_VALIDATION_TOKEN must have at least 32 bytes")
+		}
+		executor := kubeExecutor{config: kube, client: api}
+		g.validation = answerFileHandler(token, u, executor.checkAnswerFile)
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		g.events(root, rabbit)
 	}()
-	addr := os.Getenv("HTTP_ADDR")
-	if addr == "" {
-		addr = ":8082"
-	}
 	server := &http.Server{Addr: addr, Handler: g.routes(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	serverError := make(chan error, 1)
 	go func() { serverError <- server.ListenAndServe() }()

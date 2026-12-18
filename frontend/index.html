@@ -3,19 +3,64 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ShawnLab Terminal</title>
+    <title>ShawnLab</title>
   </head>
   <body>
     <main>
-      <h1>ShawnLab Terminal</h1>
-      <form id="connect">
-        <label>Lab session <input name="session" required maxlength="128" autocomplete="off" /></label>
-        <label>Node <input name="node" required value="workstation" maxlength="32" autocomplete="off" /></label>
-        <button type="submit">Mở terminal</button>
-        <button id="disconnect" type="button" disabled>Ngắt kết nối</button>
-      </form>
-      <p id="status" role="status"></p>
-      <div id="terminal" aria-label="Terminal"></div>
+      <h1>ShawnLab</h1>
+      <p id="auth-status" role="status">Đang kiểm tra phiên đăng nhập…</p>
+      <section id="sign-in" aria-labelledby="auth-title" hidden>
+        <h2 id="auth-title">Đăng nhập</h2>
+        <form id="auth-form">
+          <label>Tên đăng nhập <input name="username" autocomplete="username" maxlength="50" required /></label>
+          <label data-registration hidden>Tên hiển thị <input name="displayName" autocomplete="name" maxlength="150" required disabled /></label>
+          <label data-registration hidden>Email <input name="email" type="email" autocomplete="email" maxlength="255" required disabled /></label>
+          <label>Mật khẩu <input name="password" type="password" autocomplete="current-password" maxlength="128" required /></label>
+          <div class="actions">
+            <button id="auth-submit" type="submit">Đăng nhập</button>
+            <button id="auth-switch" type="button">Tạo tài khoản</button>
+          </div>
+        </form>
+      </section>
+      <section id="workspace" hidden>
+        <div class="account">
+          <span id="identity"></span>
+          <button id="sign-out" type="button">Đăng xuất</button>
+        </div>
+        <section id="catalog" aria-labelledby="catalog-title">
+          <h2 id="catalog-title">Bài lab</h2>
+          <div id="lab-list" class="actions"></div>
+        </section>
+        <p id="lab-error" role="alert"></p>
+        <section id="lab-detail" aria-labelledby="lab-title" hidden>
+          <h2 id="lab-title"></h2>
+          <p id="lab-introduction"></p>
+          <ol id="lab-steps"></ol>
+          <div class="actions">
+            <button id="start-lab" type="button">Bắt đầu</button>
+            <button id="finish-lab" type="button" hidden>Kết thúc lab</button>
+            <button id="submit-lab" type="button" hidden>Nộp bài</button>
+          </div>
+          <p id="lab-status" role="status"></p>
+          <p id="lab-result" role="status"></p>
+        </section>
+        <details id="manual-terminal">
+          <summary>Kết nối phiên do quản trị viên cấp</summary>
+          <form id="manual-connect">
+            <label>Mã phiên <input name="session" required maxlength="128" autocomplete="off" /></label>
+            <label>Node <input name="node" required value="workstation" maxlength="32" autocomplete="off" /></label>
+            <button type="submit">Mở terminal</button>
+          </form>
+        </details>
+        <section id="terminal-panel" aria-label="Terminal" hidden>
+          <div class="actions">
+            <button id="reconnect" type="button">Mở terminal</button>
+            <button id="disconnect" type="button" disabled>Ngắt kết nối</button>
+          </div>
+          <p id="status" role="status"></p>
+          <div id="terminal" aria-label="Terminal"></div>
+        </section>
+      </section>
     </main>
     <script type="module" src="/src/terminal.js"></script>
   </body>

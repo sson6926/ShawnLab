@@ -26,27 +26,10 @@ type kubeExecutor struct {
 }
 
 func (k kubeExecutor) stream(ctx context.Context, t target, in io.Reader, out io.Writer, size *sizes) error {
-	pods := k.client.CoreV1()
-	pod, err := pods.Pods(t.Namespace).Get(ctx, t.Pod, meta.GetOptions{})
-	if err != nil || string(pod.UID) != t.UID || pod.DeletionTimestamp != nil || !podReady(pod, t.Container) {
-		return errors.New("TARGET_UNAVAILABLE")
-	}
 	params := &core.PodExecOptions{Container: t.Container, Command: t.Shell, Stdin: true, Stdout: true, TTY: true}
-	url := pods.RESTClient().Post().Namespace(t.Namespace).Resource("pods").Name(t.Pod).
-		SubResource("exec").VersionedParams(params, scheme.ParameterCodec).URL()
-	ws, err := remotecommand.NewWebSocketExecutor(k.config, http.MethodGet, url.String())
+	exec, err := k.connect(ctx, t, params)
 	if err != nil {
-		return errors.New("EXEC_FAILED")
-	}
-	spdy, err := remotecommand.NewSPDYExecutor(k.config, http.MethodPost, url)
-	if err != nil {
-		return errors.New("EXEC_FAILED")
-	}
-	exec, err := remotecommand.NewFallbackExecutor(ws, spdy, func(err error) bool {
-		return ctx.Err() == nil && httpstream.IsUpgradeFailure(err)
-	})
-	if err != nil {
-		return errors.New("EXEC_FAILED")
+		return err
 	}
 	if err = exec.StreamWithContext(ctx, remotecommand.StreamOptions{
 		Stdin: in, Stdout: out, Tty: true, TerminalSizeQueue: size,
@@ -57,6 +40,31 @@ func (k kubeExecutor) stream(ctx context.Context, t target, in io.Reader, out io
 		}
 	}
 	return nil
+}
+
+func (k kubeExecutor) connect(ctx context.Context, t target, params *core.PodExecOptions) (remotecommand.Executor, error) {
+	pods := k.client.CoreV1()
+	pod, err := pods.Pods(t.Namespace).Get(ctx, t.Pod, meta.GetOptions{})
+	if err != nil || string(pod.UID) != t.UID || pod.DeletionTimestamp != nil || !podReady(pod, t.Container) {
+		return nil, errors.New("TARGET_UNAVAILABLE")
+	}
+	url := pods.RESTClient().Post().Namespace(t.Namespace).Resource("pods").Name(t.Pod).
+		SubResource("exec").VersionedParams(params, scheme.ParameterCodec).URL()
+	ws, err := remotecommand.NewWebSocketExecutor(k.config, http.MethodGet, url.String())
+	if err != nil {
+		return nil, errors.New("EXEC_FAILED")
+	}
+	spdy, err := remotecommand.NewSPDYExecutor(k.config, http.MethodPost, url)
+	if err != nil {
+		return nil, errors.New("EXEC_FAILED")
+	}
+	exec, err := remotecommand.NewFallbackExecutor(ws, spdy, func(err error) bool {
+		return ctx.Err() == nil && httpstream.IsUpgradeFailure(err)
+	})
+	if err != nil {
+		return nil, errors.New("EXEC_FAILED")
+	}
+	return exec, nil
 }
 
 func podReady(pod *core.Pod, container string) bool {

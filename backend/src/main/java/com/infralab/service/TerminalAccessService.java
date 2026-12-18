@@ -13,6 +13,7 @@ import java.security.MessageDigest;
 import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.Map;
 import java.util.UUID;
@@ -40,22 +41,25 @@ public class TerminalAccessService {
     private final String gatewayToken;
     private final String keyPath;
     private final String websocketUrl;
+    private final boolean allowLoopbackWs;
 
     TerminalAccessService(JdbcClient jdbc,
             @Value("${terminal.environment-url:}") String environmentUrl,
             @Value("${terminal.environment-token:}") String environmentToken,
             @Value("${terminal.gateway-token:}") String gatewayToken,
             @Value("${terminal.signing-key:}") String keyPath,
-            @Value("${terminal.websocket-url:}") String websocketUrl) {
+            @Value("${terminal.websocket-url:}") String websocketUrl,
+            @Value("${terminal.allow-loopback-ws:false}") boolean allowLoopbackWs) {
         this.jdbc = jdbc;
         this.environmentUrl = environmentUrl;
         this.environmentToken = environmentToken;
         this.gatewayToken = gatewayToken;
         this.keyPath = keyPath;
         this.websocketUrl = websocketUrl;
+        this.allowLoopbackWs = allowLoopbackWs;
     }
 
-    public record Environment(String sessionId, String status, long generation) {}
+    public record Environment(String sessionId, String status, long generation, long revision, OffsetDateTime expiresAt) {}
     record TicketRow(UUID id, long issued, long expires) {}
     public record Ticket(String ticket, String websocketUrl, int expiresIn) {}
     public record Access(UUID jti, UUID sub, String sessionId, String environmentId, long generation, String node) {}
@@ -90,16 +94,17 @@ public class TerminalAccessService {
         if (node == null || !NODE.matcher(node).matches()) {
             throw status(HttpStatus.BAD_REQUEST);
         }
-        if (keyPath.isBlank() || !websocketUrl.startsWith("wss://")) {
-            throw status(HttpStatus.SERVICE_UNAVAILABLE);
-        }
         String environment = jdbc.sql("""
                 SELECT s.environment_id FROM lab_sessions s JOIN users u ON u.id=s.user_id
                 WHERE s.id=:session AND s.user_id=:subject AND s.revoked_at IS NULL AND u.status='ACTIVE'
                 """).param("session", session).param("subject", user).query(String.class).optional()
                 .orElseThrow(() -> status(HttpStatus.FORBIDDEN));
+        if (keyPath.isBlank() || !validWebsocketUrl()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Terminal Gateway is not configured");
+        }
         Environment snapshot = environment(environment);
-        if (!session.equals(snapshot.sessionId()) || !"READY".equals(snapshot.status()) || snapshot.generation() < 1) {
+        if (!session.equals(snapshot.sessionId()) || !"READY".equals(snapshot.status()) || snapshot.generation() < 1
+                || (snapshot.expiresAt() != null && !snapshot.expiresAt().isAfter(OffsetDateTime.now()))) {
             throw status(HttpStatus.CONFLICT);
         }
         // An environment can live for at most 24 hours after entering READY.
@@ -133,6 +138,17 @@ public class TerminalAccessService {
         }
     }
 
+    private boolean validWebsocketUrl() {
+        try {
+            URI endpoint = URI.create(websocketUrl);
+            return endpoint.getHost() != null && endpoint.getUserInfo() == null
+                    && ("wss".equals(endpoint.getScheme()) || (allowLoopbackWs && "ws".equals(endpoint.getScheme())
+                    && "127.0.0.1".equals(endpoint.getHost())));
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
     public void check(Access a, boolean consume) {
         validateID(a.sessionId());
         validateID(a.environmentId());
@@ -154,7 +170,8 @@ public class TerminalAccessService {
         }
     }
 
-    private Environment environment(String id) {
+    Environment environment(String id) {
+        validateID(id);
         if (environmentUrl.isBlank() || environmentToken.length() < 32) {
             throw status(HttpStatus.SERVICE_UNAVAILABLE);
         }
@@ -170,8 +187,10 @@ public class TerminalAccessService {
                 throw status(HttpStatus.SERVICE_UNAVAILABLE);
             }
             var value = json.readTree(response.body());
+            var expires = value.path("expiresAt").asText("");
             return new Environment(value.path("sessionId").asText(), value.path("status").asText(),
-                    value.path("generation").asLong());
+                    value.path("generation").asLong(), value.path("revision").asLong(),
+                    expires.isEmpty() ? null : OffsetDateTime.parse(expires));
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw status(HttpStatus.SERVICE_UNAVAILABLE);

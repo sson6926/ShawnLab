@@ -79,7 +79,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/internal/v1/terminal/consume",
                                 "/internal/v1/terminal/access").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/lab-sessions/*/terminal-tickets").authenticated()
+                        .requestMatchers("/api/v1/labs", "/api/v1/labs/**", "/api/v1/lab-sessions/**").authenticated()
                         .requestMatchers("/api/v1/users/me", "/api/v1/users/me/password").authenticated()
                         .anyRequest().denyAll())
                 .logout(logout -> logout.logoutUrl("/api/v1/auth/logout")

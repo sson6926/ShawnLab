@@ -20,8 +20,10 @@ Private key chỉ mount vào Business Backend. Ví dụ tạo cặp key với `o
 
 ## Luồng sử dụng
 
+Luồng người học tự bắt đầu và nộp bài được mô tả trong [hướng dẫn demo MVP](../deploy/mvp/README.md). Luồng dưới đây dùng quyền terminal do admin cấp trực tiếp.
+
 1. Gửi lệnh provision theo hợp đồng của Environment Service. Sau khi tạo environment, admin gọi `PUT /api/v1/admin/lab-sessions/{sessionId}/terminal-access` với `userId` và `environmentId`. Backend kiểm tra `sessionId` khớp snapshot Environment Service. Endpoint này dùng cookie admin và CSRF. Đây là điểm nối MVP với thao tác cấp phát hiện có.
-2. Người học đăng nhập, gọi `GET /api/v1/auth/csrf` và dùng header nhận được để POST `{"node":"workstation"}` vào `/api/v1/lab-sessions/{sessionId}/terminal-tickets`.
+2. Người học đăng nhập trên trang Terminal. Frontend gọi `GET /api/v1/auth/csrf` và dùng header nhận được để POST `{"node":"workstation"}` vào `/api/v1/lab-sessions/{sessionId}/terminal-tickets`.
 3. Client mở WSS bằng URL được cấp, gửi text frame `{"type":"auth","ticket":"...","cols":80,"rows":24}` trong 5 giây. Sau `connected`, gửi và nhận byte terminal bằng binary frame. Dùng text frame `{"type":"resize","cols":100,"rows":45}` để resize. Khi nhận `closed`, đọc `reason`; kết nối mới cần ticket mới.
 4. Admin thu hồi quyền bằng `DELETE /api/v1/admin/lab-sessions/{sessionId}/terminal-access`. Gateway kiểm tra lại quyền và target mỗi 30 giây, đóng phiên nếu kiểm tra thất bại. Mỗi replica có một RabbitMQ queue riêng để đóng sớm khi reset hoặc terminate.
 
@@ -32,4 +34,6 @@ MVP dùng shell trực tiếp. Đóng hoặc kết nối lại tạo vòng đờ
 - Build image bằng `docker build -t shawnlab-terminal-gateway:local .` từ thư mục này.
 - Dùng ServiceAccount và ClusterRole sẵn có trong [Environment Service](../environment-service/k8s/access.yaml). Tạo ConfigMap `terminal-gateway-config`, Secret `terminal-gateway-secrets` và ConfigMap `terminal-gateway-ticket-key` với file `ticket-public.pem` trong namespace `shawnlab-system`, sau đó áp dụng [manifest Gateway](k8s/service.yaml). Định tuyến riêng `/ws/v1/terminal` qua ingress WSS.
 - Trang xterm.js nằm trong `frontend/`. Chạy `npm ci` và `npm run build`, phục vụ `dist/` cùng origin với các route `/api` của Business Backend để gửi cookie phiên và CSRF.
+- Khi chạy `npm run dev` từ `frontend/`, Vite chuyển tiếp `/api` đến Business Backend tại `http://127.0.0.1:8080`. Đặt `BUSINESS_BACKEND_URL` trước khi chạy Vite nếu Backend dùng địa chỉ khác.
+- Để thử shell trên cùng máy với Vite, Gateway có thể chạy với `HTTP_ADDR=127.0.0.1:8082`, `ALLOW_LOOPBACK_WS=true` và `ALLOWED_ORIGINS=http://127.0.0.1:5173`. Đặt `TERMINAL_ALLOW_LOOPBACK_WS=true` và `TERMINAL_WEBSOCKET_URL=ws://127.0.0.1:8082/ws/v1/terminal` ở Backend. Bản build frontend dùng WSS.
 - `go test ./...` kiểm thử WebSocket, giới hạn vòng đời, resize, replay, reset và TTL. Đặt `TEST_KUBECONFIG` và `TEST_LAB_NAMESPACE` để thử PTY trên một Pod BusyBox tên `workstation`, container `main`, với RoleBinding cho Gateway. Backend dùng `mvn verify` để kiểm tra migration và consume ticket đồng thời trên PostgreSQL.

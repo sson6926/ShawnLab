@@ -43,6 +43,7 @@ type gateway struct {
 	opened       atomic.Uint64
 	closed       atomic.Uint64
 	metricsToken string
+	validation   http.HandlerFunc
 	mu           sync.Mutex
 	active       map[string]active
 
@@ -61,6 +62,9 @@ func (g *gateway) routes() http.Handler {
 		w.WriteHeader(200)
 	})
 	mux.HandleFunc("GET /ws/v1/terminal", g.serve)
+	if g.validation != nil {
+		mux.HandleFunc("POST /internal/v1/validation/answer-file", g.validation)
+	}
 	if g.metricsToken != "" {
 		token := sha256.Sum256([]byte("Bearer " + g.metricsToken))
 		mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
