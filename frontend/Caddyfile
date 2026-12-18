@@ -10,13 +10,21 @@ https://:8443 {
 	handle /api/* {
 		reverse_proxy business-backend:8080
 	}
+	handle /api {
+		reverse_proxy business-backend:8080
+	}
 
 	handle /ws/v1/terminal {
 		reverse_proxy terminal-gateway:8082
 	}
+	handle /assets/* {
+		root * /srv
+		file_server
+	}
 
 	handle {
 		root * /srv
+		try_files {path} /index.html
 		file_server
 	}
 }

@@ -2,8 +2,9 @@ FROM node:24-alpine AS build
 WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci
-COPY index.html vite.config.js ./
+COPY index.html vite.config.js tsconfig.json ./
 COPY src ./src
+RUN npm run typecheck
 RUN npm run build
 
 FROM caddy:2-alpine
